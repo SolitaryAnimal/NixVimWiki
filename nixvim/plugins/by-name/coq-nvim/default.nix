@@ -1,0 +1,57 @@
+{
+  lib,
+  pkgs,
+  ...
+}:
+let
+  inherit (lib.nixvim) defaultNullOpts;
+in
+lib.nixvim.plugins.mkNeovimPlugin {
+  name = "coq-nvim";
+  moduleName = "coq";
+  package = "coq_nvim";
+  description = "A fast nvim completion engine.";
+
+  maintainers = with lib.maintainers; [
+    traxys
+    Kareem-Medhat
+  ];
+
+  extraOptions = {
+    # TODO: should this enable option be replaced with `nullable = true` in the package option?
+    installArtifacts = lib.mkEnableOption "and install coq-artifacts";
+    artifactsPackage = lib.mkPackageOption pkgs "coq-artifacts" {
+      extraDescription = "Installed when `installArtifacts` is enabled.";
+      default = [
+        "vimPlugins"
+        "coq-artifacts"
+      ];
+    };
+  };
+
+  callSetup = false;
+  settingsOptions = {
+    keymap.recommended = defaultNullOpts.mkBool true "Use the recommended keymaps";
+
+    completion.always = defaultNullOpts.mkBool true "Always trigger completion on keystroke";
+  };
+
+  imports = [ ./deprecation.nix ];
+
+  extraConfig = cfg: {
+    extraPlugins = lib.mkIf cfg.installArtifacts [ cfg.artifactsPackage ];
+
+    globals = {
+      coq_settings = cfg.settings;
+    };
+
+    plugins.coq-nvim.luaConfig.content = lib.mkIf (!cfg.callSetup) "require('coq')";
+
+    plugins.lsp = {
+      preConfig = ''
+        local coq = require 'coq'
+      '';
+      setupWrappers = [ (s: "coq.lsp_ensure_capabilities(${s})") ];
+    };
+  };
+}
